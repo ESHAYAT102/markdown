@@ -122,7 +122,7 @@ export function FloatingActions({
           <TooltipTrigger asChild>
             <Button variant="outline" size="icon" asChild>
               <a
-                href="https://github.com/ESHAYAT102/markdown-preview"
+                href="https://github.com/ESHAYAT102/markdown"
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="GitHub"
