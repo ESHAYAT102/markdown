@@ -1,0 +1,70 @@
+import postgres from "postgres"
+
+const connectionString = process.env.DATABASE_URL
+
+if (!connectionString) throw new Error("DATABASE_URL is not set")
+
+export const sql = postgres(connectionString, { max: 1 })
+
+export async function deleteExpiredPages() {
+  await sql`
+    delete from pages
+    where user_id is null and created_at < now() - interval '24 hours'
+  `
+}
+
+export async function deleteOwnedPage(slug: string, userId: string) {
+  const rows = await sql<{ slug: string }[]>`
+    delete from pages where slug = ${slug} and user_id = ${userId}
+    returning slug
+  `
+  return rows.length === 1
+}
+
+await sql`
+  create table if not exists users (
+    id uuid primary key,
+    name varchar(80) not null,
+    email varchar(254) unique not null,
+    password_hash text not null,
+    created_at timestamptz not null default now()
+  )
+`
+
+await sql`
+  create table if not exists pages (
+    slug varchar(12) primary key,
+    markdown text not null,
+    title varchar(200),
+    created_at timestamptz not null default now()
+  )
+`
+
+await sql`alter table pages add column if not exists user_id uuid references users(id) on delete set null`
+await sql`alter table pages add column if not exists title varchar(200)`
+await sql`create index if not exists pages_user_id_idx on pages(user_id)`
+
+await sql`
+  create table if not exists bookmarks (
+    user_id uuid not null references users(id) on delete cascade,
+    page_slug varchar(12) not null references pages(slug) on delete cascade,
+    created_at timestamptz not null default now(),
+    primary key (user_id, page_slug)
+  )
+`
+
+await sql`
+  create table if not exists sessions (
+    token_hash char(64) primary key,
+    user_id uuid not null references users(id) on delete cascade,
+    expires_at timestamptz not null
+  )
+`
+
+await sql`
+  create table if not exists auth_attempts (
+    email varchar(254) primary key,
+    attempts smallint not null default 0,
+    window_start timestamptz not null default now()
+  )
+`
