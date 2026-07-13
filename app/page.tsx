@@ -72,6 +72,10 @@ export default async function Page() {
                         </span>
                       </Link>
                     </Button>
+                    <PublishMarkdownDialog
+                      slug={page.slug}
+                      markdown={page.markdown}
+                    />
                     <DeleteMarkdownButton slug={page.slug} />
                   </div>
                 ))}

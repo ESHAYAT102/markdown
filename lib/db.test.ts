@@ -2,7 +2,12 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import test from "node:test"
 
-import { deleteExpiredPages, deleteOwnedPage, sql } from "@/lib/db"
+import {
+  deleteExpiredPages,
+  deleteOwnedPage,
+  sql,
+  updateOwnedPage,
+} from "@/lib/db"
 
 test("cleanup deletes only expired anonymous pages", async () => {
   const userId = randomUUID()
@@ -31,6 +36,18 @@ test("cleanup deletes only expired anonymous pages", async () => {
     assert.equal(slugs.has(oldAnonymous), false)
     assert.equal(slugs.has(freshAnonymous), true)
     assert.equal(slugs.has(owned), true)
+    assert.equal(
+      await updateOwnedPage(owned, randomUUID(), "wrong", "Wrong"),
+      false
+    )
+    assert.equal(
+      await updateOwnedPage(owned, userId, "updated", "Updated"),
+      true
+    )
+    const [updatedPage] = await sql<{ markdown: string; title: string }[]>`
+      select markdown, title from pages where slug = ${owned}
+    `
+    assert.deepEqual(updatedPage, { markdown: "updated", title: "Updated" })
     await sql`insert into bookmarks (user_id, page_slug) values (${userId}, ${owned})`
     assert.equal(await deleteOwnedPage(owned, randomUUID()), false)
     assert.equal(await deleteOwnedPage(owned, userId), true)

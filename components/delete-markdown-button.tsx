@@ -49,7 +49,7 @@ export function DeleteMarkdownButton({
         <Button
           variant="destructive"
           size="icon"
-          className={preview ? "fixed right-4 bottom-4" : undefined}
+          className={preview ? "fixed right-14 bottom-4" : undefined}
           aria-label="Delete Markdown"
         >
           <Trash2Icon />
@@ -67,11 +67,7 @@ export function DeleteMarkdownButton({
           <DialogClose asChild>
             <Button variant="outline">Cancel</Button>
           </DialogClose>
-          <Button
-            variant="destructive"
-            onClick={remove}
-            disabled={pending}
-          >
+          <Button variant="destructive" onClick={remove} disabled={pending}>
             {pending ? "Deleting…" : "Delete"}
           </Button>
         </DialogFooter>

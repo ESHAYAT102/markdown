@@ -21,6 +21,21 @@ export async function deleteOwnedPage(slug: string, userId: string) {
   return rows.length === 1
 }
 
+export async function updateOwnedPage(
+  slug: string,
+  userId: string,
+  markdown: string,
+  title: string
+) {
+  const rows = await sql<{ slug: string }[]>`
+    update pages
+    set markdown = ${markdown}, title = ${title}, updated_at = now()
+    where slug = ${slug} and user_id = ${userId}
+    returning slug
+  `
+  return rows.length === 1
+}
+
 await sql`
   create table if not exists users (
     id uuid primary key,
@@ -42,6 +57,10 @@ await sql`
 
 await sql`alter table pages add column if not exists user_id uuid references users(id) on delete set null`
 await sql`alter table pages add column if not exists title varchar(200)`
+await sql`alter table pages add column if not exists updated_at timestamptz`
+await sql`update pages set updated_at = created_at where updated_at is null`
+await sql`alter table pages alter column updated_at set default now()`
+await sql`alter table pages alter column updated_at set not null`
 await sql`create index if not exists pages_user_id_idx on pages(user_id)`
 
 await sql`

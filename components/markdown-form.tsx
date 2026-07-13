@@ -2,9 +2,9 @@
 
 import { useActionState, useState } from "react"
 import { useFormStatus } from "react-dom"
-import { FileTextIcon, SendIcon, UploadCloudIcon } from "lucide-react"
+import { FileTextIcon, SaveIcon, SendIcon, UploadCloudIcon } from "lucide-react"
 
-import { publishMarkdown, type PublishState } from "@/app/actions"
+import { editMarkdown, publishMarkdown, type PublishState } from "@/app/actions"
 import { Button } from "@/components/ui/button"
 import {
   Field,
@@ -18,10 +18,21 @@ import { Textarea } from "@/components/ui/textarea"
 
 const initialState: PublishState = {}
 
-export function MarkdownForm({ user = null }: { user?: { name: string } | null }) {
-  const [markdown, setMarkdown] = useState("")
+export function MarkdownForm({
+  user = null,
+  slug,
+  initialMarkdown = "",
+}: {
+  user?: { name: string } | null
+  slug?: string
+  initialMarkdown?: string
+}) {
+  const [markdown, setMarkdown] = useState(initialMarkdown)
   const [fileName, setFileName] = useState("")
-  const [state, action] = useActionState(publishMarkdown, initialState)
+  const [state, action] = useActionState(
+    slug ? editMarkdown : publishMarkdown,
+    initialState
+  )
 
   async function loadFile(file?: File) {
     if (!file) return
@@ -31,6 +42,7 @@ export function MarkdownForm({ user = null }: { user?: { name: string } | null }
 
   return (
     <form action={action}>
+      {slug && <input type="hidden" name="slug" value={slug} />}
       <FieldGroup>
         <Field data-invalid={Boolean(state.error)}>
           <FieldLabel htmlFor="markdown">Markdown</FieldLabel>
@@ -47,7 +59,9 @@ export function MarkdownForm({ user = null }: { user?: { name: string } | null }
             className="field-sizing-fixed min-h-44 resize-y font-mono"
             required
           />
-          <FieldDescription>Markdown HTML is shown as text for safety.</FieldDescription>
+          <FieldDescription>
+            Markdown HTML is shown as text for safety.
+          </FieldDescription>
           {state.error && <FieldError>{state.error}</FieldError>}
         </Field>
         <Field>
@@ -71,24 +85,36 @@ export function MarkdownForm({ user = null }: { user?: { name: string } | null }
             onChange={(event) => void loadFile(event.target.files?.[0])}
           />
           <FieldDescription>
-            {user
+            {user || slug
               ? "The file replaces the text currently in the editor."
               : "Log in to keep your pages permanently — anonymous pages are deleted after 24 hours."}
           </FieldDescription>
         </Field>
-        <PublishButton />
+        <PublishButton editing={Boolean(slug)} />
       </FieldGroup>
     </form>
   )
 }
 
-function PublishButton() {
+function PublishButton({ editing }: { editing: boolean }) {
   const { pending } = useFormStatus()
 
   return (
     <Button type="submit" disabled={pending}>
-      {pending ? <FileTextIcon data-icon="inline-start" /> : <SendIcon data-icon="inline-start" />}
-      {pending ? "Publishing…" : "Publish page"}
+      {pending ? (
+        <FileTextIcon data-icon="inline-start" />
+      ) : editing ? (
+        <SaveIcon data-icon="inline-start" />
+      ) : (
+        <SendIcon data-icon="inline-start" />
+      )}
+      {pending
+        ? editing
+          ? "Saving…"
+          : "Publishing…"
+        : editing
+          ? "Save changes"
+          : "Publish page"}
     </Button>
   )
 }

@@ -22,11 +22,12 @@ type PageData = {
   markdown: string
   title: string | null
   user_id: string | null
+  updated_at: Date
 }
 
 const getPage = cache(async (slug: string) => {
   const [page] = await sql<PageData[]>`
-    select markdown, title, user_id from pages
+    select markdown, title, user_id, updated_at from pages
     where slug = ${slug}
       and (user_id is not null or created_at >= now() - interval '24 hours')
   `
@@ -61,43 +62,54 @@ export default async function MarkdownPage({
     <>
       <main className="mx-auto min-h-svh max-w-5xl px-6 py-20">
         <article className="markdown">
-        <ReactMarkdown
-          remarkPlugins={[remarkGfm]}
-          rehypePlugins={[rehypeSlug, [rehypeHighlight, { detect: true }]]}
-          components={{
-            pre({ node, ...props }) {
-              void node
-              return <CodeBlock {...props} />
-            },
-            h1: ({ node, ...props }) => {
-              void node
-              return <LinkedHeading level={1} {...props} />
-            },
-            h2: ({ node, ...props }) => {
-              void node
-              return <LinkedHeading level={2} {...props} />
-            },
-            h3: ({ node, ...props }) => {
-              void node
-              return <LinkedHeading level={3} {...props} />
-            },
-            h4: ({ node, ...props }) => {
-              void node
-              return <LinkedHeading level={4} {...props} />
-            },
-            h5: ({ node, ...props }) => {
-              void node
-              return <LinkedHeading level={5} {...props} />
-            },
-            h6: ({ node, ...props }) => {
-              void node
-              return <LinkedHeading level={6} {...props} />
-            },
-          }}
-        >
-          {page.markdown}
-        </ReactMarkdown>
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            rehypePlugins={[rehypeSlug, [rehypeHighlight, { detect: true }]]}
+            components={{
+              pre({ node, ...props }) {
+                void node
+                return <CodeBlock {...props} />
+              },
+              h1: ({ node, ...props }) => {
+                void node
+                return <LinkedHeading level={1} {...props} />
+              },
+              h2: ({ node, ...props }) => {
+                void node
+                return <LinkedHeading level={2} {...props} />
+              },
+              h3: ({ node, ...props }) => {
+                void node
+                return <LinkedHeading level={3} {...props} />
+              },
+              h4: ({ node, ...props }) => {
+                void node
+                return <LinkedHeading level={4} {...props} />
+              },
+              h5: ({ node, ...props }) => {
+                void node
+                return <LinkedHeading level={5} {...props} />
+              },
+              h6: ({ node, ...props }) => {
+                void node
+                return <LinkedHeading level={6} {...props} />
+              },
+            }}
+          >
+            {page.markdown}
+          </ReactMarkdown>
         </article>
+        <p className="mt-12 text-sm text-muted-foreground">
+          Last edited{" "}
+          <time dateTime={page.updated_at.toISOString()}>
+            {page.updated_at.toLocaleString("en", {
+              dateStyle: "medium",
+              timeStyle: "short",
+              timeZone: "UTC",
+            })}{" "}
+            UTC
+          </time>
+        </p>
       </main>
       <div className="fixed top-4 left-4 flex gap-2">
         <Button variant="outline" size="icon" asChild>
@@ -108,7 +120,10 @@ export default async function MarkdownPage({
         <PublishMarkdownDialog iconOnly />
       </div>
       {user?.id === page.user_id && (
-        <DeleteMarkdownButton slug={slug} preview />
+        <>
+          <DeleteMarkdownButton slug={slug} preview />
+          <PublishMarkdownDialog slug={slug} markdown={page.markdown} preview />
+        </>
       )}
       <FloatingActions
         key={slug}
