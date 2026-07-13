@@ -36,7 +36,7 @@ export function PublishMarkdownDialog({
           size={iconOnly || editing ? "icon" : "lg"}
           className={
             preview
-              ? "fixed right-4 bottom-4"
+              ? "fixed right-14 bottom-4"
               : iconOnly || editing
                 ? undefined
                 : "self-start"

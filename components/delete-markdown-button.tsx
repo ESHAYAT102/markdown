@@ -49,7 +49,7 @@ export function DeleteMarkdownButton({
         <Button
           variant="destructive"
           size="icon"
-          className={preview ? "fixed right-14 bottom-4" : undefined}
+          className={preview ? "fixed right-4 bottom-4" : undefined}
           aria-label="Delete Markdown"
         >
           <Trash2Icon />
