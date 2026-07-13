@@ -33,7 +33,7 @@ export function CodeBlock({ className, ...props }: React.ComponentProps<"pre">) 
             type="button"
             variant="secondary"
             size="icon-sm"
-            className="absolute top-2 right-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+            className="absolute top-2 right-2 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100"
             aria-label="Copy code"
             onClick={copy}
           >

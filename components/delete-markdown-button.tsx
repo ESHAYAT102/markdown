@@ -45,16 +45,24 @@ export function DeleteMarkdownButton({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          variant="destructive"
-          size="icon"
-          className={preview ? "fixed right-4 bottom-4" : undefined}
-          aria-label="Delete Markdown"
-        >
-          <Trash2Icon />
-        </Button>
-      </DialogTrigger>
+      <div
+        className={
+          preview
+            ? "fixed right-4 bottom-4 before:absolute before:inset-px before:bg-background"
+            : undefined
+        }
+      >
+        <DialogTrigger asChild>
+          <Button
+            variant="destructive"
+            size="icon"
+            className={preview ? "relative" : undefined}
+            aria-label="Delete Markdown"
+          >
+            <Trash2Icon />
+          </Button>
+        </DialogTrigger>
+      </div>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Delete this Markdown?</DialogTitle>

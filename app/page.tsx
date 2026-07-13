@@ -64,7 +64,7 @@ export default async function Page() {
               <CardContent className="flex flex-col gap-2">
                 {pages.map((page) => (
                   <div key={page.slug} className="flex gap-2">
-                    <Button variant="outline" className="flex-1" asChild>
+                    <Button variant="outline" className="min-w-0 flex-1" asChild>
                       <Link href={`/${page.slug}`}>
                         <FileTextIcon data-icon="inline-start" />
                         <span className="truncate">
@@ -96,7 +96,7 @@ export default async function Page() {
                 <CardContent className="flex flex-col gap-2">
                   {bookmarks.map((page) => (
                     <div key={page.slug} className="flex gap-2">
-                      <Button variant="outline" className="flex-1" asChild>
+                      <Button variant="outline" className="min-w-0 flex-1" asChild>
                         <Link href={`/${page.slug}`}>
                           <BookmarkIcon data-icon="inline-start" />
                           <span className="truncate">
