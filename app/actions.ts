@@ -192,35 +192,3 @@ export async function toggleBookmark(slug: string): Promise<BookmarkState> {
   revalidatePath("/")
   return { ok: true, bookmarked: true }
 }
-
-export async function setChecklistItem(
-  slug: string,
-  offset: number,
-  checked: boolean
-): Promise<AuthState> {
-  if (
-    !/^[a-f0-9]{12}$/.test(slug) ||
-    !Number.isInteger(offset) ||
-    offset < 0 ||
-    offset >= 1_000_000
-  ) {
-    return { ok: false, error: "Invalid checklist item." }
-  }
-
-  const user = await getCurrentUser()
-  if (!user) return { ok: false, error: "Log in to save checklist progress." }
-
-  const [page] = await sql<{ slug: string }[]>`
-    select slug from pages where slug = ${slug}
-      and (user_id is not null or created_at >= now() - interval '24 hours')
-  `
-  if (!page) return { ok: false, error: "This page is no longer available." }
-
-  await sql`
-    insert into checklist_states (user_id, page_slug, states)
-    values (${user.id}, ${slug}, jsonb_set('{}'::jsonb, array[${offset}::text], ${JSON.stringify(checked)}::jsonb, true))
-    on conflict (user_id, page_slug) do update
-    set states = jsonb_set(checklist_states.states, array[${offset}::text], ${JSON.stringify(checked)}::jsonb, true)
-  `
-  return { ok: true }
-}

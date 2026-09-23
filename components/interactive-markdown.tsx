@@ -1,58 +1,104 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { createContext, useContext, useEffect, useState } from "react"
 import rehypeHighlight from "rehype-highlight"
 import rehypeSlug from "rehype-slug"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 
-import { setChecklistItem } from "@/app/actions"
 import { CodeBlock } from "@/components/code-block"
 import { LinkedHeading } from "@/components/linked-heading"
+import { Checkbox } from "@/components/ui/checkbox"
 
-const storageKey = (slug: string) => `md:checklist:${slug}`
+const ChecklistItem = createContext<{ offset: number; label: string } | null>(
+  null
+)
+const storageKey = (slug: string) => `md:checklist:v2:${slug}`
+const pendingKey = (slug: string, userId: string) =>
+  `md:checklist:pending:${userId}:${slug}`
+
+function readStates(key: string): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(key) || "{}")
+  } catch {
+    return {}
+  }
+}
+
+async function saveChecklistItem(
+  slug: string,
+  offset: number,
+  checked: boolean
+) {
+  try {
+    await fetch("/api/checklist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slug, offset, checked }),
+      keepalive: true,
+    })
+  } catch {}
+}
 
 export function InteractiveMarkdown({
   slug,
   markdown,
-  loggedIn,
+  userId,
   initialStates,
 }: {
   slug: string
   markdown: string
-  loggedIn: boolean
+  userId: string | null
   initialStates: Record<string, boolean>
 }) {
   const [states, setStates] = useState(initialStates)
 
   useEffect(() => {
-    if (loggedIn) return
     const timer = window.setTimeout(() => {
+      if (!userId) {
+        setStates((current) => ({
+          ...current,
+          ...readStates(storageKey(slug)),
+        }))
+        return
+      }
+      const storage = pendingKey(slug, userId)
+      const pending = readStates(storage)
+      for (const [key, checked] of Object.entries(pending)) {
+        if (initialStates[key] === checked) {
+          delete pending[key]
+          continue
+        }
+        if (/^p\d+$/.test(key) && typeof checked === "boolean") {
+          void saveChecklistItem(slug, Number(key.slice(1)), checked)
+        }
+      }
       try {
-        setStates(JSON.parse(localStorage.getItem(storageKey(slug)) || "{}"))
+        localStorage.setItem(storage, JSON.stringify(pending))
       } catch {}
+      setStates((current) => ({ ...initialStates, ...current, ...pending }))
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [loggedIn, slug])
+  }, [initialStates, slug, userId])
 
   function toggle(offset: number, checked: boolean) {
-    setStates((current) => ({ ...current, [offset]: checked }))
-    if (loggedIn) {
-      void setChecklistItem(slug, offset, checked)
-        .then((result) => {
-          if (!result.ok) throw new Error(result.error)
-        })
-        .catch(() =>
-          setStates((current) => ({ ...current, [offset]: !checked }))
+    const key = `p${offset}`
+    setStates((current) => ({ ...current, [key]: checked }))
+    if (userId) {
+      const storage = pendingKey(slug, userId)
+      try {
+        localStorage.setItem(
+          storage,
+          JSON.stringify({ ...readStates(storage), [key]: checked })
         )
+      } catch {}
+      void saveChecklistItem(slug, offset, checked)
     } else {
       try {
-        const current = JSON.parse(
-          localStorage.getItem(storageKey(slug)) || "{}"
-        )
+        const storage = storageKey(slug)
         localStorage.setItem(
-          storageKey(slug),
-          JSON.stringify({ ...current, [offset]: checked })
+          storage,
+          JSON.stringify({ ...readStates(storage), [key]: checked })
         )
       } catch {}
     }
@@ -68,17 +114,58 @@ export function InteractiveMarkdown({
             void node
             return <CodeBlock {...props} />
           },
-          input({ node, ...props }) {
-            if (props.type !== "checkbox") return <input {...props} />
-            const offset = node?.position?.start.offset ?? 0
+          li({ node, children, ...props }) {
+            const offset = node?.position?.start.offset
+            const label = node?.children
+              .filter((child) => child.type === "text")
+              .map((child) => child.value)
+              .join("")
+              .trim()
             return (
-              <input
-                {...props}
-                checked={states[offset] ?? Boolean(props.checked)}
-                disabled={false}
-                onChange={(event) =>
-                  toggle(offset, event.currentTarget.checked)
+              <ChecklistItem.Provider
+                value={
+                  offset === undefined ? null : { offset, label: label ?? "" }
                 }
+              >
+                <li
+                  {...props}
+                  onClick={(event) => {
+                    if (
+                      offset === undefined ||
+                      !(event.target instanceof Element)
+                    )
+                      return
+                    if (event.target.closest("li") !== event.currentTarget)
+                      return
+                    if (
+                      event.target.closest("button, a, input, select, textarea")
+                    )
+                      return
+                    const checkbox =
+                      event.currentTarget.querySelector<HTMLElement>(
+                        ':scope > [role="checkbox"], :scope > p > [role="checkbox"]'
+                      )
+                    if (checkbox) {
+                      toggle(
+                        offset,
+                        checkbox.getAttribute("aria-checked") !== "true"
+                      )
+                    }
+                  }}
+                >
+                  {children}
+                </li>
+              </ChecklistItem.Provider>
+            )
+          },
+          input({ node, ...props }) {
+            void node
+            if (props.type !== "checkbox") return <input {...props} />
+            return (
+              <ChecklistInput
+                markdownChecked={Boolean(props.checked)}
+                states={states}
+                toggle={toggle}
               />
             )
           },
@@ -111,5 +198,26 @@ export function InteractiveMarkdown({
         {markdown}
       </ReactMarkdown>
     </article>
+  )
+}
+
+function ChecklistInput({
+  markdownChecked,
+  states,
+  toggle,
+}: {
+  markdownChecked: boolean
+  states: Record<string, boolean>
+  toggle: (offset: number, checked: boolean) => void
+}) {
+  const item = useContext(ChecklistItem)
+  const key = `p${item?.offset ?? 0}`
+  return (
+    <Checkbox
+      aria-label={item?.label || "Checklist item"}
+      className="mr-1 inline-flex align-middle"
+      checked={states[key] ?? markdownChecked}
+      onCheckedChange={(checked) => toggle(item?.offset ?? 0, checked === true)}
+    />
   )
 }

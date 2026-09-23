@@ -63,7 +63,7 @@ export default async function MarkdownPage({
         <InteractiveMarkdown
           slug={slug}
           markdown={page.markdown}
-          loggedIn={Boolean(user)}
+          userId={user?.id ?? null}
           initialStates={checklist[0]?.states ?? {}}
         />
         <p className="mt-12 text-sm text-muted-foreground">

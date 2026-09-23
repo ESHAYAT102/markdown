@@ -71,6 +71,19 @@ await sql`
     primary key (user_id, page_slug)
   )
 `
+await sql`
+  update checklist_states
+  set states = (
+    select jsonb_object_agg(key, case
+      when jsonb_typeof(value) = 'string' then to_jsonb((value #>> '{}')::boolean)
+      else value
+    end)
+    from jsonb_each(states)
+  )
+  where exists (
+    select 1 from jsonb_each(states) where jsonb_typeof(value) = 'string'
+  )
+`
 
 await sql`
   create table if not exists bookmarks (
