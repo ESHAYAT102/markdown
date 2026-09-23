@@ -195,14 +195,14 @@ export async function toggleBookmark(slug: string): Promise<BookmarkState> {
 
 export async function setChecklistItem(
   slug: string,
-  index: number,
+  offset: number,
   checked: boolean
 ): Promise<AuthState> {
   if (
     !/^[a-f0-9]{12}$/.test(slug) ||
-    !Number.isInteger(index) ||
-    index < 0 ||
-    index >= 1000
+    !Number.isInteger(offset) ||
+    offset < 0 ||
+    offset >= 1_000_000
   ) {
     return { ok: false, error: "Invalid checklist item." }
   }
@@ -218,9 +218,9 @@ export async function setChecklistItem(
 
   await sql`
     insert into checklist_states (user_id, page_slug, states)
-    values (${user.id}, ${slug}, jsonb_set('{}'::jsonb, array[${index}::text], ${JSON.stringify(checked)}::jsonb, true))
+    values (${user.id}, ${slug}, jsonb_set('{}'::jsonb, array[${offset}::text], ${JSON.stringify(checked)}::jsonb, true))
     on conflict (user_id, page_slug) do update
-    set states = jsonb_set(checklist_states.states, array[${index}::text], ${JSON.stringify(checked)}::jsonb, true)
+    set states = jsonb_set(checklist_states.states, array[${offset}::text], ${JSON.stringify(checked)}::jsonb, true)
   `
   return { ok: true }
 }

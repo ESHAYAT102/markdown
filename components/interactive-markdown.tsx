@@ -35,15 +35,15 @@ export function InteractiveMarkdown({
     return () => window.clearTimeout(timer)
   }, [loggedIn, slug])
 
-  function toggle(index: number, checked: boolean) {
-    setStates((current) => ({ ...current, [index]: checked }))
+  function toggle(offset: number, checked: boolean) {
+    setStates((current) => ({ ...current, [offset]: checked }))
     if (loggedIn) {
-      void setChecklistItem(slug, index, checked)
+      void setChecklistItem(slug, offset, checked)
         .then((result) => {
           if (!result.ok) throw new Error(result.error)
         })
         .catch(() =>
-          setStates((current) => ({ ...current, [index]: !checked }))
+          setStates((current) => ({ ...current, [offset]: !checked }))
         )
     } else {
       try {
@@ -52,13 +52,12 @@ export function InteractiveMarkdown({
         )
         localStorage.setItem(
           storageKey(slug),
-          JSON.stringify({ ...current, [index]: checked })
+          JSON.stringify({ ...current, [offset]: checked })
         )
       } catch {}
     }
   }
 
-  let checkboxIndex = 0
   return (
     <article className="markdown">
       <ReactMarkdown
@@ -70,15 +69,16 @@ export function InteractiveMarkdown({
             return <CodeBlock {...props} />
           },
           input({ node, ...props }) {
-            void node
-            const index = checkboxIndex++
             if (props.type !== "checkbox") return <input {...props} />
+            const offset = node?.position?.start.offset ?? 0
             return (
               <input
                 {...props}
-                checked={states[index] ?? Boolean(props.checked)}
+                checked={states[offset] ?? Boolean(props.checked)}
                 disabled={false}
-                onChange={(event) => toggle(index, event.currentTarget.checked)}
+                onChange={(event) =>
+                  toggle(offset, event.currentTarget.checked)
+                }
               />
             )
           },
