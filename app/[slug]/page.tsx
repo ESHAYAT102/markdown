@@ -3,15 +3,9 @@ import { HouseIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import rehypeHighlight from "rehype-highlight"
-import rehypeSlug from "rehype-slug"
-import ReactMarkdown from "react-markdown"
-import remarkGfm from "remark-gfm"
-
-import { CodeBlock } from "@/components/code-block"
 import { DeleteMarkdownButton } from "@/components/delete-markdown-button"
 import { FloatingActions } from "@/components/floating-actions"
-import { LinkedHeading } from "@/components/linked-heading"
+import { InteractiveMarkdown } from "@/components/interactive-markdown"
 import { PublishMarkdownDialog } from "@/components/publish-markdown-dialog"
 import { Button } from "@/components/ui/button"
 import { getCurrentUser } from "@/lib/auth"
@@ -54,51 +48,24 @@ export default async function MarkdownPage({
 
   if (!page) notFound()
 
-  const [bookmark] = user
-    ? await sql`select 1 from bookmarks where user_id = ${user.id} and page_slug = ${slug}`
-    : []
+  const [bookmark, checklist] = user
+    ? await Promise.all([
+        sql`select 1 from bookmarks where user_id = ${user.id} and page_slug = ${slug}`,
+        sql<{ states: Record<string, boolean> }[]>`
+          select states from checklist_states where user_id = ${user.id} and page_slug = ${slug}
+        `,
+      ])
+    : [[], []]
 
   return (
     <>
       <main className="mx-auto min-h-svh max-w-5xl px-6 py-20">
-        <article className="markdown">
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            rehypePlugins={[rehypeSlug, [rehypeHighlight, { detect: true }]]}
-            components={{
-              pre({ node, ...props }) {
-                void node
-                return <CodeBlock {...props} />
-              },
-              h1: ({ node, ...props }) => {
-                void node
-                return <LinkedHeading level={1} {...props} />
-              },
-              h2: ({ node, ...props }) => {
-                void node
-                return <LinkedHeading level={2} {...props} />
-              },
-              h3: ({ node, ...props }) => {
-                void node
-                return <LinkedHeading level={3} {...props} />
-              },
-              h4: ({ node, ...props }) => {
-                void node
-                return <LinkedHeading level={4} {...props} />
-              },
-              h5: ({ node, ...props }) => {
-                void node
-                return <LinkedHeading level={5} {...props} />
-              },
-              h6: ({ node, ...props }) => {
-                void node
-                return <LinkedHeading level={6} {...props} />
-              },
-            }}
-          >
-            {page.markdown}
-          </ReactMarkdown>
-        </article>
+        <InteractiveMarkdown
+          slug={slug}
+          markdown={page.markdown}
+          loggedIn={Boolean(user)}
+          initialStates={checklist[0]?.states ?? {}}
+        />
         <p className="mt-12 text-sm text-muted-foreground">
           Last edited{" "}
           <time dateTime={page.updated_at.toISOString()}>

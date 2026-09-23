@@ -64,6 +64,15 @@ await sql`alter table pages alter column updated_at set not null`
 await sql`create index if not exists pages_user_id_idx on pages(user_id)`
 
 await sql`
+  create table if not exists checklist_states (
+    user_id uuid not null references users(id) on delete cascade,
+    page_slug varchar(12) not null references pages(slug) on delete cascade,
+    states jsonb not null default '{}'::jsonb,
+    primary key (user_id, page_slug)
+  )
+`
+
+await sql`
   create table if not exists bookmarks (
     user_id uuid not null references users(id) on delete cascade,
     page_slug varchar(12) not null references pages(slug) on delete cascade,
