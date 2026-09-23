@@ -36,16 +36,24 @@ export function InteractiveMarkdown({
   }, [loggedIn, slug])
 
   function toggle(index: number, checked: boolean) {
-    const next = { ...states, [index]: checked }
-    setStates(next)
+    setStates((current) => ({ ...current, [index]: checked }))
     if (loggedIn) {
-      void setChecklistItem(slug, index, checked).then((result) => {
-        if (!result.ok)
+      void setChecklistItem(slug, index, checked)
+        .then((result) => {
+          if (!result.ok) throw new Error(result.error)
+        })
+        .catch(() =>
           setStates((current) => ({ ...current, [index]: !checked }))
-      })
+        )
     } else {
       try {
-        localStorage.setItem(storageKey(slug), JSON.stringify(next))
+        const current = JSON.parse(
+          localStorage.getItem(storageKey(slug)) || "{}"
+        )
+        localStorage.setItem(
+          storageKey(slug),
+          JSON.stringify({ ...current, [index]: checked })
+        )
       } catch {}
     }
   }
