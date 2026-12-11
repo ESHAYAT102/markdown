@@ -1,5 +1,6 @@
 import { Geist, Geist_Mono, Outfit } from "next/font/google"
 import type { Metadata } from "next"
+import Script from "next/script"
 
 import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
@@ -33,6 +34,11 @@ export default function RootLayout({
       className={cn("antialiased", fontMono.variable, "font-sans", outfit.variable, geistHeading.variable)}
     >
       <body>
+        {/* Privacy-friendly analytics by Plausible */}
+        <Script src="https://plausible.eshayat.com/js/pa-1BLkWjpTqoOiQLEGELlDZ.js" strategy="afterInteractive" />
+        <Script id="plausible-init" strategy="afterInteractive">
+          {`window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};plausible.init()`}
+        </Script>
         <ThemeProvider>
           <TooltipProvider>
             {children}
