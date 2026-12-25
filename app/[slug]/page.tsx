@@ -9,6 +9,7 @@ import { InteractiveMarkdown } from "@/components/interactive-markdown"
 import { PublishMarkdownDialog } from "@/components/publish-markdown-dialog"
 import { Button } from "@/components/ui/button"
 import { getCurrentUser } from "@/lib/auth"
+import { legacyChecklistItems, type ChecklistItems } from "@/lib/checklist"
 import { deleteExpiredPages, sql } from "@/lib/db"
 import { getMarkdownTitle } from "@/lib/markdown"
 
@@ -17,11 +18,13 @@ type PageData = {
   title: string | null
   user_id: string | null
   updated_at: Date
+  checklist_items: ChecklistItems | null
+  checklist_revision: number
 }
 
 const getPage = cache(async (slug: string) => {
   const [page] = await sql<PageData[]>`
-    select markdown, title, user_id, updated_at from pages
+    select markdown, title, user_id, updated_at, checklist_items, checklist_revision from pages
     where slug = ${slug}
       and (user_id is not null or created_at >= now() - interval '24 hours')
   `
@@ -61,8 +64,11 @@ export default async function MarkdownPage({
     <>
       <main className="mx-auto min-h-svh max-w-5xl px-6 py-20">
         <InteractiveMarkdown
+          key={`${slug}:${page.checklist_revision}:${user?.id ?? "guest"}`}
           slug={slug}
           markdown={page.markdown}
+          items={page.checklist_items ?? legacyChecklistItems(page.markdown)}
+          revision={page.checklist_revision}
           userId={user?.id ?? null}
           initialStates={checklist[0]?.states ?? {}}
         />

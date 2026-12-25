@@ -1,107 +1,146 @@
 "use client"
 
-import { createContext, useContext, useEffect, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
+import { useRouter } from "next/navigation"
 import rehypeHighlight from "rehype-highlight"
 import rehypeSlug from "rehype-slug"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
+import { toast } from "sonner"
 
 import { CodeBlock } from "@/components/code-block"
 import { LinkedHeading } from "@/components/linked-heading"
 import { Checkbox } from "@/components/ui/checkbox"
+import type { ChecklistItems } from "@/lib/checklist"
 
-const ChecklistItem = createContext<{ offset: number; label: string } | null>(
+const ChecklistItem = createContext<{ id: string; label: string } | null>(
   null
 )
-const storageKey = (slug: string) => `md:checklist:v2:${slug}`
+const storageKey = (slug: string) => `md:checklist:v3:${slug}`
+const legacyStorageKey = (slug: string) => `md:checklist:v2:${slug}`
 const pendingKey = (slug: string, userId: string) =>
-  `md:checklist:pending:${userId}:${slug}`
+  `md:checklist:pending:v2:${userId}:${slug}`
 
-function readStates(key: string): Record<string, boolean> {
+type PendingCheck = { checked: boolean; token: string }
+type StoredChecks<T> = { revision: number; states: Record<string, T> }
+
+function readStorage<T>(key: string): T | null {
   try {
-    return JSON.parse(localStorage.getItem(key) || "{}")
+    return JSON.parse(localStorage.getItem(key) || "null") as T | null
   } catch {
-    return {}
+    return null
   }
 }
 
-async function saveChecklistItem(
-  slug: string,
-  offset: number,
-  checked: boolean
-) {
+function writeStorage<T>(key: string, value: T) {
   try {
-    await fetch("/api/checklist", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ slug, offset, checked }),
-      keepalive: true,
-    })
+    localStorage.setItem(key, JSON.stringify(value))
   } catch {}
 }
 
 export function InteractiveMarkdown({
   slug,
   markdown,
+  revision,
+  items,
   userId,
   initialStates,
 }: {
   slug: string
   markdown: string
+  revision: number
+  items: ChecklistItems
   userId: string | null
   initialStates: Record<string, boolean>
 }) {
+  const router = useRouter()
   const [states, setStates] = useState(initialStates)
+  const requests = useRef(new Map<string, Promise<void>>())
+  const guestKey = storageKey(slug)
+  const signedInKey = userId ? pendingKey(slug, userId) : null
+
+  const submit = useCallback((taskId: string, pending: PendingCheck) => {
+    if (!signedInKey) return
+    const queue = requests.current
+    const request = (queue.get(taskId) ?? Promise.resolve()).then(async () => {
+      try {
+        const response = await fetch("/api/checklist", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug, revision, taskId, checked: pending.checked }),
+          keepalive: true,
+        })
+        if (response.ok || response.status === 409) {
+          const saved = readStorage<StoredChecks<PendingCheck>>(signedInKey)
+          if (saved?.revision === revision && saved.states[taskId]?.token === pending.token) {
+            delete saved.states[taskId]
+            writeStorage(signedInKey, saved)
+          }
+          if (response.status === 409) {
+            toast.error("This checklist changed. Refreshing to show the latest tasks.")
+            router.refresh()
+          }
+        } else {
+          toast.error("Could not sync this checklist change.")
+        }
+      } catch {
+        toast.error("Could not sync this checklist change.")
+      }
+    })
+    queue.set(taskId, request)
+    void request.then(() => {
+      if (queue.get(taskId) === request) queue.delete(taskId)
+    })
+  }, [revision, router, signedInKey, slug])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      if (!userId) {
-        setStates((current) => ({
-          ...current,
-          ...readStates(storageKey(slug)),
-        }))
+      if (!signedInKey) {
+        const saved = readStorage<StoredChecks<boolean>>(guestKey)
+        const local = saved?.states ?? readStorage<Record<string, boolean>>(legacyStorageKey(slug)) ?? {}
+        if (!saved || saved.revision < revision) {
+          writeStorage(guestKey, { revision, states: local })
+        }
+        setStates((current) => ({ ...local, ...current }))
         return
       }
-      const storage = pendingKey(slug, userId)
-      const pending = readStates(storage)
-      for (const [key, checked] of Object.entries(pending)) {
-        if (initialStates[key] === checked) {
-          delete pending[key]
-          continue
-        }
-        if (/^p\d+$/.test(key) && typeof checked === "boolean") {
-          void saveChecklistItem(slug, Number(key.slice(1)), checked)
+      const saved = readStorage<StoredChecks<PendingCheck>>(signedInKey)
+      if (!saved || saved.revision !== revision) return
+      const pendingStates: Record<string, boolean> = {}
+      for (const [taskId, pending] of Object.entries(saved.states)) {
+        pendingStates[taskId] = pending.checked
+        if (!requests.current.has(taskId)) {
+          submit(taskId, pending)
         }
       }
-      try {
-        localStorage.setItem(storage, JSON.stringify(pending))
-      } catch {}
-      setStates((current) => ({ ...initialStates, ...current, ...pending }))
+      setStates((current) => ({ ...current, ...pendingStates }))
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [initialStates, slug, userId])
+  }, [guestKey, revision, signedInKey, slug, submit])
 
-  function toggle(offset: number, checked: boolean) {
-    const key = `p${offset}`
-    setStates((current) => ({ ...current, [key]: checked }))
-    if (userId) {
-      const storage = pendingKey(slug, userId)
-      try {
-        localStorage.setItem(
-          storage,
-          JSON.stringify({ ...readStates(storage), [key]: checked })
-        )
-      } catch {}
-      void saveChecklistItem(slug, offset, checked)
+  function toggle(taskId: string, checked: boolean) {
+    if (signedInKey) {
+      const saved = readStorage<StoredChecks<PendingCheck>>(signedInKey)
+      const pending = {
+        checked,
+        token: Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"),
+      }
+      if (!saved || saved.revision <= revision) {
+        const previous = saved?.revision === revision ? saved.states : {}
+        writeStorage(signedInKey, { revision, states: { ...previous, [taskId]: pending } })
+      }
+      submit(taskId, pending)
     } else {
-      try {
-        const storage = storageKey(slug)
-        localStorage.setItem(
-          storage,
-          JSON.stringify({ ...readStates(storage), [key]: checked })
-        )
-      } catch {}
+      const saved = readStorage<StoredChecks<boolean>>(guestKey)
+      if (saved && saved.revision > revision) {
+        toast.error("This checklist changed. Refreshing to show the latest tasks.")
+        router.refresh()
+        return
+      }
+      const previous = saved?.states ?? readStorage<Record<string, boolean>>(legacyStorageKey(slug)) ?? {}
+      writeStorage(guestKey, { revision, states: { ...previous, [taskId]: checked } })
     }
+    setStates((current) => ({ ...current, [taskId]: checked }))
   }
 
   return (
@@ -116,6 +155,7 @@ export function InteractiveMarkdown({
           },
           li({ node, children, ...props }) {
             const offset = node?.position?.start.offset
+            const taskId = offset === undefined ? undefined : items[offset]
             const label = node?.children
               .filter((child) => child.type === "text")
               .map((child) => child.value)
@@ -124,14 +164,14 @@ export function InteractiveMarkdown({
             return (
               <ChecklistItem.Provider
                 value={
-                  offset === undefined ? null : { offset, label: label ?? "" }
+                  taskId === undefined ? null : { id: taskId, label: label ?? "" }
                 }
               >
                 <li
                   {...props}
                   onClick={(event) => {
                     if (
-                      offset === undefined ||
+                      taskId === undefined ||
                       !(event.target instanceof Element)
                     )
                       return
@@ -147,7 +187,7 @@ export function InteractiveMarkdown({
                       )
                     if (checkbox) {
                       toggle(
-                        offset,
+                        taskId,
                         checkbox.getAttribute("aria-checked") !== "true"
                       )
                     }
@@ -208,16 +248,16 @@ function ChecklistInput({
 }: {
   markdownChecked: boolean
   states: Record<string, boolean>
-  toggle: (offset: number, checked: boolean) => void
+  toggle: (taskId: string, checked: boolean) => void
 }) {
   const item = useContext(ChecklistItem)
-  const key = `p${item?.offset ?? 0}`
   return (
     <Checkbox
       aria-label={item?.label || "Checklist item"}
       className="mr-1 inline-flex align-middle"
-      checked={states[key] ?? markdownChecked}
-      onCheckedChange={(checked) => toggle(item?.offset ?? 0, checked === true)}
+      checked={(item && states[item.id]) ?? markdownChecked}
+      disabled={!item}
+      onCheckedChange={(checked) => item && toggle(item.id, checked === true)}
     />
   )
 }
