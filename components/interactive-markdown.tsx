@@ -24,6 +24,9 @@ const pendingKey = (slug: string, userId: string) =>
 type PendingCheck = { checked: boolean; token: string }
 type StoredChecks<T> = { revision: number; states: Record<string, T> }
 
+// Going back can restore a page payload older than the checks saved since then.
+const savedChecks = new Map<string, Record<string, boolean>>()
+
 function readStorage<T>(key: string): T | null {
   try {
     return JSON.parse(localStorage.getItem(key) || "null") as T | null
@@ -54,10 +57,13 @@ export function InteractiveMarkdown({
   initialStates: Record<string, boolean>
 }) {
   const router = useRouter()
-  const [states, setStates] = useState(initialStates)
   const requests = useRef(new Map<string, Promise<void>>())
   const guestKey = storageKey(slug)
   const signedInKey = userId ? pendingKey(slug, userId) : null
+  const [states, setStates] = useState(() => ({
+    ...initialStates,
+    ...(signedInKey ? savedChecks.get(`${signedInKey}:${revision}`) : null),
+  }))
 
   const submit = useCallback((taskId: string, pending: PendingCheck) => {
     if (!signedInKey) return
@@ -70,6 +76,13 @@ export function InteractiveMarkdown({
           body: JSON.stringify({ slug, revision, taskId, checked: pending.checked }),
           keepalive: true,
         })
+        if (response.ok) {
+          const savedKey = `${signedInKey}:${revision}`
+          savedChecks.set(savedKey, {
+            ...savedChecks.get(savedKey),
+            [taskId]: pending.checked,
+          })
+        }
         if (response.ok || response.status === 409) {
           const saved = readStorage<StoredChecks<PendingCheck>>(signedInKey)
           if (saved?.revision === revision && saved.states[taskId]?.token === pending.token) {
