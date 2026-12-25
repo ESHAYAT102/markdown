@@ -8,15 +8,23 @@ export type ChecklistItems = Record<number, string>
 type MarkdownNode = {
   type: string
   checked?: boolean | null
+  depth?: number
   position?: { start: { offset?: number }; end: { offset?: number } }
   children?: MarkdownNode[]
 }
 
 function readTasks(markdown: string) {
   const tree = unified().use(remarkParse).use(remarkGfm).parse(markdown)
-  const tasks: { offset: number; label: string }[] = []
+  const tasks: { offset: number; label: string; path: string }[] = []
+  const headings: string[] = []
 
-  function visit(node: MarkdownNode) {
+  function visit(node: MarkdownNode, parents: string[]) {
+    if (node.type === "heading" && node.depth) {
+      headings.length = node.depth - 1
+      headings[node.depth - 1] = markdown
+        .slice(node.position?.start.offset, node.position?.end.offset)
+        .trim()
+    }
     const offset = node.position?.start.offset
     if (node.type === "listItem" && typeof node.checked === "boolean" && offset !== undefined) {
       const label = node.children
@@ -24,19 +32,33 @@ function readTasks(markdown: string) {
         .map((child) => markdown
           .slice(child.position?.start.offset, child.position?.end.offset)
           .replace(/^\[[ xX]\][ \t]*/, "")
+          // Saving through the form changes line endings and nesting changes indentation.
+          .replace(/\s+/g, " ")
           .trim())
         .join("\n") ?? ""
-      tasks.push({ offset, label })
+      parents = [...parents, label]
+      tasks.push({ offset, label, path: JSON.stringify([headings, parents]) })
     }
-    node.children?.forEach(visit)
+    node.children?.forEach((child) => visit(child, parents))
   }
 
-  visit(tree)
+  visit(tree, [])
   return tasks
 }
 
 export function legacyChecklistItems(markdown: string): ChecklistItems {
   return Object.fromEntries(readTasks(markdown).map(({ offset }) => [offset, `p${offset}`]))
+}
+
+export function currentChecklistItems(
+  markdown: string,
+  stored: ChecklistItems | null
+): ChecklistItems {
+  const legacy = legacyChecklistItems(markdown)
+  // A previous app version can edit the Markdown without updating the stored items.
+  return stored && Object.keys(stored).join() === Object.keys(legacy).join()
+    ? stored
+    : legacy
 }
 
 export function reconcileChecklistItems(
@@ -46,23 +68,38 @@ export function reconcileChecklistItems(
 ): ChecklistItems {
   if (before === after) return previous
 
-  function uniqueOffsets(tasks: ReturnType<typeof readTasks>) {
-    const byLabel = new Map<string, number | null>()
-    for (const { label, offset } of tasks) {
-      byLabel.set(label, byLabel.has(label) ? null : offset)
-    }
-    return byLabel
+  const oldTasks = readTasks(before)
+  const newTasks = readTasks(after)
+  if (
+    oldTasks.length === newTasks.length &&
+    oldTasks.every(({ path }, index) => path === newTasks[index].path)
+  ) {
+    return Object.fromEntries(newTasks.map(({ offset }, index) => [
+      offset,
+      previous[oldTasks[index].offset] || randomUUID(),
+    ]))
   }
 
-  const newTasks = readTasks(after)
-  const oldByLabel = uniqueOffsets(readTasks(before))
-  const newByLabel = uniqueOffsets(newTasks)
-  return Object.fromEntries(newTasks.map(({ offset, label }) => {
-    const oldOffset = oldByLabel.get(label)
-    // Duplicate labels do not establish which occurrence kept its identity.
-    const retained = label && oldOffset != null && newByLabel.get(label) === offset
-      ? previous[oldOffset]
-      : undefined
+  function uniqueOffsets(tasks: typeof oldTasks, key: "label" | "path") {
+    const offsets = new Map<string, number | null>()
+    for (const task of tasks) {
+      offsets.set(task[key], offsets.has(task[key]) ? null : task.offset)
+    }
+    return offsets
+  }
+
+  const oldByLabel = uniqueOffsets(oldTasks, "label")
+  const newByLabel = uniqueOffsets(newTasks, "label")
+  const oldByPath = uniqueOffsets(oldTasks, "path")
+  const newByPath = uniqueOffsets(newTasks, "path")
+  return Object.fromEntries(newTasks.map(({ offset, label, path }) => {
+    // Repeated labels keep their identity only if their headings and parents tell them apart.
+    const oldOffset = oldByLabel.get(label) != null && newByLabel.get(label) === offset
+      ? oldByLabel.get(label)
+      : newByPath.get(path) === offset
+        ? oldByPath.get(path)
+        : undefined
+    const retained = label && oldOffset != null ? previous[oldOffset] : undefined
     return [offset, retained || randomUUID()]
   }))
 }

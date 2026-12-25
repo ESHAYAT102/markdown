@@ -1,6 +1,6 @@
 import postgres from "postgres"
 import {
-  legacyChecklistItems,
+  currentChecklistItems,
   reconcileChecklistItems,
   type ChecklistItems,
 } from "./checklist"
@@ -46,7 +46,7 @@ export async function updateOwnedPage(
     const items = reconcileChecklistItems(
       page.markdown,
       markdown,
-      page.checklist_items ?? legacyChecklistItems(page.markdown)
+      currentChecklistItems(page.markdown, page.checklist_items)
     )
     await transaction`
       update pages
@@ -79,7 +79,7 @@ export async function saveChecklistState(
     `
     if (!page) return 404
     if (page.checklist_revision !== revision) return 409
-    const items = page.checklist_items ?? legacyChecklistItems(page.markdown)
+    const items = currentChecklistItems(page.markdown, page.checklist_items)
     if (!Object.values(items).includes(taskId)) return 400
 
     await transaction`

@@ -9,7 +9,7 @@ import { InteractiveMarkdown } from "@/components/interactive-markdown"
 import { PublishMarkdownDialog } from "@/components/publish-markdown-dialog"
 import { Button } from "@/components/ui/button"
 import { getCurrentUser } from "@/lib/auth"
-import { legacyChecklistItems, type ChecklistItems } from "@/lib/checklist"
+import { currentChecklistItems, type ChecklistItems } from "@/lib/checklist"
 import { deleteExpiredPages, sql } from "@/lib/db"
 import { getMarkdownTitle } from "@/lib/markdown"
 
@@ -67,7 +67,7 @@ export default async function MarkdownPage({
           key={`${slug}:${page.checklist_revision}:${user?.id ?? "guest"}`}
           slug={slug}
           markdown={page.markdown}
-          items={page.checklist_items ?? legacyChecklistItems(page.markdown)}
+          items={currentChecklistItems(page.markdown, page.checklist_items)}
           revision={page.checklist_revision}
           userId={user?.id ?? null}
           initialStates={checklist[0]?.states ?? {}}
